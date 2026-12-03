@@ -1,0 +1,88 @@
+
+import type { ChatCompletionTool } from "openai/resources/chat/completions";
+
+
+// ① 提供给 LLM 的工具描述
+export const toolDefinitions: ChatCompletionTool[] = [
+  {
+    type: "function",
+    function: {
+      name: "getBalance",
+      description: "查询 Wanchain 地址的原生 WAN 余额",
+      parameters: {
+        type: "object",
+        properties: {
+          address: {
+            type: "string",
+            description: "Wanchain 钱包地址，0x 开头的 40 位十六进制地址"
+          }
+        },
+        required: ["address"],
+        additionalProperties: false
+      },
+      strict: true
+    }
+  }
+];
+
+// ② 实际执行工具的 JavaScript 函数
+async function getBalance(address: string) {
+  const apiKey = process.env.WANSCAN_API_KEY;
+
+  if (!apiKey) {
+    throw new Error("Missing WANSCAN_API_KEY");
+  }
+
+  if (!/^0x[a-fA-F0-9]{40}$/.test(address)) {
+    throw new Error("Invalid Wanchain address");
+  }
+
+  const url = `https://api.wanscan.org/api/v1/address/${address}`;
+
+  const response = await fetch(url, {
+    method: "GET",
+    headers: {
+      Accept: "application/json",
+      "x-api-key": apiKey
+    },
+    signal: AbortSignal.timeout(15000)
+  });
+
+  if (!response.ok) {
+    throw new Error(`Wanscan HTTP error: ${response.status}`);
+  }
+
+  const result = await response.json();
+
+  if (result.statusCode !== 200 || !result.data) {
+    throw new Error(result.message || "Wanscan API error");
+  }
+
+  return {
+    address: result.data.addr,
+    balance: result.data.balance,
+    contract: result.data.contract
+  };
+}
+
+// ③ 工具执行入口
+export async function executeTool(
+  name: string,
+  argumentsJson: string
+): Promise<string> {
+
+  if (name !== "getBalance") {
+    throw new Error(`Unknown tool: ${name}`);
+  }
+
+  const args = JSON.parse(argumentsJson);
+
+  if (typeof args.address !== "string") {
+    throw new Error("Missing or invalid address argument");
+  }
+
+  const result = await getBalance(args.address);
+
+  return JSON.stringify(result);
+}
+
