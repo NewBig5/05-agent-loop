@@ -5,6 +5,7 @@ import {
   toolDefinitions,
   executeTool
 } from "./tools.js";
+import { ConversationState } from "./conversation.js";
 
 const client = new OpenAI({
   apiKey: process.env.LLM_API_KEY,
@@ -18,15 +19,16 @@ const client = new OpenAI({
 // Agent 最大循环次数，防止无限调用工具
 const MAX_ITERATIONS = 10;
 
-export async function runAgent(userInput: string): Promise<string> {
+export async function runAgent(
+  userInput: string,
+  conversation: ConversationState
+): Promise<string> {
 
-  // ① 初始化对话历史
-  const messages: OpenAI.Chat.Completions.ChatCompletionMessageParam[] = [
-    {
-      role: "user",
-      content: userInput
-    }
-  ];
+  // 将用户消息添加到当前对话
+  conversation.addUserMessage(userInput);
+
+  // 使用当前对话历史
+  const messages = conversation.messages;
 
   // ② Agent Loop
   for (let i = 0; i < MAX_ITERATIONS; i++) {
