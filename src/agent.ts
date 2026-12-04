@@ -60,6 +60,10 @@ export async function runAgent(
     // ⑥ 执行 LLM 请求的工具
     const toolResults = await Promise.all(
       assistantMessage.tool_calls.map(async (toolCall) => {
+        if (toolCall.type !== "function") {
+          throw new Error(`Unsupported tool call type: ${toolCall.type}`);
+        }
+      
         try {
           const result = await executeTool(
             toolCall.function.name,
