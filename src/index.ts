@@ -15,11 +15,9 @@ const rl = readline.createInterface({
 
 async function main() {
 
-console.log(await executeTool("getBlockNumber", "{}"));
-console.log(await executeTool("getGasPrice", "{}"));
-
-
-    const conversation = new ConversationState();
+  await executeTool("deleteAccount", "{}");
+// -------------------------
+  const conversation = new ConversationState();
 
   console.log("================================");
   console.log(" Wanchain Balance Agent");

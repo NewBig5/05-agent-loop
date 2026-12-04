@@ -1,7 +1,15 @@
 
 import type { ChatCompletionTool } from "openai/resources/chat/completions";
 
-
+export class ToolError extends Error {
+  constructor(
+    message: string,
+    public readonly code: string
+  ) {
+    super(message);
+    this.name = "ToolError";
+  }
+}
 // ① 提供给 LLM 的工具描述
 export const toolDefinitions: ChatCompletionTool[] = [
   {
@@ -52,6 +60,18 @@ export const toolDefinitions: ChatCompletionTool[] = [
   }
 }
 ];
+
+function validateAddress(address: unknown): string {
+  if (typeof address !== "string") {
+    throw new Error("Address must be a string");
+  }
+
+  if (!/^0x[a-fA-F0-9]{40}$/.test(address)) {
+    throw new Error("Invalid Wanchain address");
+  }
+
+  return address;
+}
 
 // ② 实际执行工具的 JavaScript 函数
 async function getBalance(address: string) {
@@ -164,8 +184,18 @@ const toolRegistry: Record<
   (args: any) => Promise<unknown>
 > = {
   getBalance: async (args) => {
-    if (typeof args.address !== "string") {
-      throw new Error("Missing or invalid address argument");
+    if (
+      typeof args !== "object" ||
+      args === null ||
+      Array.isArray(args)
+    ) {
+      throw new Error("Arguments must be an object");
+    }
+  
+    const address = validateAddress(args.address);
+  
+    if (Object.keys(args).length !== 1) {
+      throw new Error("Unexpected arguments");
     }
 
     return await getBalance(args.address);
@@ -190,10 +220,22 @@ export async function executeTool(
   const tool = toolRegistry[name];
 
   if (!tool) {
-    throw new Error(`Unknown tool: ${name}`);
+    throw new ToolError(
+      `Tool "${name}" is not registered`,
+      "UNKNOWN_TOOL"
+    );
   }
 
-  const args = JSON.parse(argumentsJson);
+  let args: unknown;
+
+  try {
+    args = JSON.parse(argumentsJson);
+  } catch {
+    throw new ToolError(
+      "Invalid tool arguments JSON",
+      "INVALID_ARGUMENTS_JSON"
+    );
+  }
 
   const result = await tool(args);
 

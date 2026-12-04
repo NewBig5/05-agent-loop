@@ -2,11 +2,10 @@
 import OpenAI from "openai";
 import { randomUUID } from "node:crypto";
 import {
-  toolDefinitions,
+  toolDefinitions,ToolError,
   executeTool
 } from "./tools.js";
 import { ConversationState } from "./conversation.js";
-
 const client = new OpenAI({
   apiKey: process.env.LLM_API_KEY,
   baseURL: process.env.LLM_BASE_URL,
@@ -81,9 +80,14 @@ export async function runAgent(
             role: "tool" as const,
             tool_call_id: toolCall.id,
             content: JSON.stringify({
-              error: error instanceof Error
-                ? error.message
-                : String(error)
+              error: {
+                code: error instanceof ToolError
+                  ? error.code
+                  : "EXECUTION_FAILED",
+                message: error instanceof Error
+                  ? error.message
+                  : String(error)
+              }
             })
           };
         }
