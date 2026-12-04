@@ -22,7 +22,35 @@ export const toolDefinitions: ChatCompletionTool[] = [
       },
       strict: true
     }
+  },
+  {
+  type: "function",
+  function: {
+    name: "getBlockNumber",
+    description: "获取 Wanchain 当前区块高度",
+    parameters: {
+      type: "object",
+      properties: {},
+      required: [],
+      additionalProperties: false
+    },
+    strict: true
   }
+},
+{
+  type: "function",
+  function: {
+    name: "getGasPrice",
+    description: "获取 Wanchain 当前 Gas Price",
+    parameters: {
+      type: "object",
+      properties: {},
+      required: [],
+      additionalProperties: false
+    },
+    strict: true
+  }
+}
 ];
 
 // ② 实际执行工具的 JavaScript 函数
@@ -64,7 +92,73 @@ async function getBalance(address: string) {
     contract: result.data.contract
   };
 }
+
+// 获取当前区块高度
+async function getBlockNumber() {
+  const response = await fetch("https://gwan-ssl.wandevs.org:56891", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify({
+      jsonrpc: "2.0",
+      method: "eth_blockNumber",
+      params: [],
+      id: 1
+    }),
+    signal: AbortSignal.timeout(15000)
+  });
+
+  if (!response.ok) {
+    throw new Error(`RPC HTTP error: ${response.status}`);
+  }
+
+  const result = await response.json();
+
+  if (result.error) {
+    throw new Error(result.error.message);
+  }
+
+  return {
+    blockNumber: Number(BigInt(result.result))
+  };
+}
+
+// 获取当前 Gas Price
+async function getGasPrice() {
+  const response = await fetch("https://gwan-ssl.wandevs.org:56891", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify({
+      jsonrpc: "2.0",
+      method: "eth_gasPrice",
+      params: [],
+      id: 1
+    }),
+    signal: AbortSignal.timeout(15000)
+  });
+
+  if (!response.ok) {
+    throw new Error(`RPC HTTP error: ${response.status}`);
+  }
+
+  const result = await response.json();
+
+  if (result.error) {
+    throw new Error(result.error.message);
+  }
+
+  return {
+    gasPrice: result.result,
+    gasPriceGwei: Number(BigInt(result.result)) / 1e9
+  };
+}
+
+
 // 工具执行函数注册表
+
 const toolRegistry: Record<
   string,
   (args: any) => Promise<unknown>
@@ -75,6 +169,14 @@ const toolRegistry: Record<
     }
 
     return await getBalance(args.address);
+  },
+
+  getBlockNumber: async () => {
+    return await getBlockNumber();
+  },
+
+  getGasPrice: async () => {
+    return await getGasPrice();
   }
 };
 

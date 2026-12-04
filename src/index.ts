@@ -5,6 +5,7 @@ import { stdin, stdout } from "node:process";
 import { ConversationState } from "./conversation.js";
 
 import { runAgent } from "./agent.js";
+import { executeTool } from "./tools.js";
 
 // 创建命令行交互接口
 const rl = readline.createInterface({
@@ -13,6 +14,11 @@ const rl = readline.createInterface({
 });
 
 async function main() {
+
+console.log(await executeTool("getBlockNumber", "{}"));
+console.log(await executeTool("getGasPrice", "{}"));
+
+
     const conversation = new ConversationState();
 
   console.log("================================");
