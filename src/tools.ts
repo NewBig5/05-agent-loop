@@ -10,6 +10,20 @@ export class ToolError extends Error {
     this.name = "ToolError";
   }
 }
+function createRequestSignal(
+  externalSignal?: AbortSignal
+): AbortSignal {
+  const timeoutSignal = AbortSignal.timeout(15000);
+
+  if (!externalSignal) {
+    return timeoutSignal;
+  }
+
+  return AbortSignal.any([
+    externalSignal,
+    timeoutSignal
+  ]);
+}
 // ① 提供给 LLM 的工具描述
 export const toolDefinitions: ChatCompletionTool[] = [
   {
@@ -74,7 +88,7 @@ function validateAddress(address: unknown): string {
 }
 
 // ② 实际执行工具的 JavaScript 函数
-async function getBalance(address: string) {
+async function getBalance(address: string,signal?: AbortSignal) {
   const apiKey = process.env.WANSCAN_API_KEY;
 
   if (!apiKey) {
@@ -93,7 +107,7 @@ async function getBalance(address: string) {
       Accept: "application/json",
       "x-api-key": apiKey
     },
-    signal: AbortSignal.timeout(15000)
+    signal: createRequestSignal(signal)
   });
 
   if (!response.ok) {
@@ -114,7 +128,7 @@ async function getBalance(address: string) {
 }
 
 // 获取当前区块高度
-async function getBlockNumber() {
+async function getBlockNumber(signal?: AbortSignal) {
   const response = await fetch("https://gwan-ssl.wandevs.org:56891", {
     method: "POST",
     headers: {
@@ -126,7 +140,7 @@ async function getBlockNumber() {
       params: [],
       id: 1
     }),
-    signal: AbortSignal.timeout(15000)
+    signal: createRequestSignal(signal)
   });
 
   if (!response.ok) {
@@ -145,7 +159,7 @@ async function getBlockNumber() {
 }
 
 // 获取当前 Gas Price
-async function getGasPrice() {
+async function getGasPrice(signal?: AbortSignal) {
   const response = await fetch("https://gwan-ssl.wandevs.org:56891", {
     method: "POST",
     headers: {
@@ -157,7 +171,7 @@ async function getGasPrice() {
       params: [],
       id: 1
     }),
-    signal: AbortSignal.timeout(15000)
+    signal: createRequestSignal(signal)
   });
 
   if (!response.ok) {
@@ -181,9 +195,9 @@ async function getGasPrice() {
 
 const toolRegistry: Record<
   string,
-  (args: any) => Promise<unknown>
+  (args: any, signal?: AbortSignal) => Promise<unknown>
 > = {
-  getBalance: async (args) => {
+  getBalance: async (args, signal) => {
     if (
       typeof args !== "object" ||
       args === null ||
@@ -198,15 +212,15 @@ const toolRegistry: Record<
       throw new Error("Unexpected arguments");
     }
 
-    return await getBalance(args.address);
+    return await getBalance(args.address, signal);
   },
 
-  getBlockNumber: async () => {
-    return await getBlockNumber();
+  getBlockNumber: async (_, signal) => {
+    return await getBlockNumber(signal);
   },
 
-  getGasPrice: async () => {
-    return await getGasPrice();
+  getGasPrice: async (_, signal) => {
+    return await getGasPrice(signal);
   }
 };
 
@@ -214,7 +228,8 @@ const toolRegistry: Record<
 // 统一工具执行入口
 export async function executeTool(
   name: string,
-  argumentsJson: string
+  argumentsJson: string,
+  signal?: AbortSignal
 ): Promise<string> {
 
   const tool = toolRegistry[name];
@@ -237,7 +252,7 @@ export async function executeTool(
     );
   }
 
-  const result = await tool(args);
+  const result = await tool(args, signal);
 
   return JSON.stringify(result);
 }

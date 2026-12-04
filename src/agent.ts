@@ -20,7 +20,8 @@ const MAX_ITERATIONS = 10;
 
 export async function runAgent(
   userInput: string,
-  conversation: ConversationState
+  conversation: ConversationState,
+  signal?: AbortSignal
 ): Promise<string> {
 
   // 将用户消息添加到当前对话
@@ -31,7 +32,9 @@ export async function runAgent(
 
   // ② Agent Loop
   for (let i = 0; i < MAX_ITERATIONS; i++) {
-
+    if (signal?.aborted) {
+      throw new Error("Agent execution cancelled");
+    }
     console.log(`\n[Agent] Iteration ${i + 1}`);
 
     // ③ 请求 LLM
@@ -40,6 +43,9 @@ export async function runAgent(
       messages,
       tools: toolDefinitions,
       tool_choice: "auto"
+    },
+    {
+      signal
     });
 
     const assistantMessage = response.choices[0]?.message;
@@ -69,7 +75,7 @@ const toolResults = await mapWithConcurrency(
 
       const result = await executeTool(
         toolCall.function.name,
-        toolCall.function.arguments
+        toolCall.function.arguments, signal
       );
 
       return {
@@ -79,6 +85,9 @@ const toolResults = await mapWithConcurrency(
       };
 
     } catch (error) {
+      if (signal?.aborted) {
+        throw error;
+      }
       return {
         role: "tool" as const,
         tool_call_id: toolCall.id,
@@ -97,8 +106,6 @@ const toolResults = await mapWithConcurrency(
   }
 );
 
-// 将所有工具结果加入对话历史
-messages.push(...toolResults);
     
     // 将所有工具结果加入对话历史
     messages.push(...toolResults);
