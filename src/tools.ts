@@ -64,25 +64,36 @@ async function getBalance(address: string) {
     contract: result.data.contract
   };
 }
+// 工具执行函数注册表
+const toolRegistry: Record<
+  string,
+  (args: any) => Promise<unknown>
+> = {
+  getBalance: async (args) => {
+    if (typeof args.address !== "string") {
+      throw new Error("Missing or invalid address argument");
+    }
+
+    return await getBalance(args.address);
+  }
+};
 
 // ③ 工具执行入口
+// 统一工具执行入口
 export async function executeTool(
   name: string,
   argumentsJson: string
 ): Promise<string> {
 
-  if (name !== "getBalance") {
+  const tool = toolRegistry[name];
+
+  if (!tool) {
     throw new Error(`Unknown tool: ${name}`);
   }
 
   const args = JSON.parse(argumentsJson);
 
-  if (typeof args.address !== "string") {
-    throw new Error("Missing or invalid address argument");
-  }
-
-  const result = await getBalance(args.address);
+  const result = await tool(args);
 
   return JSON.stringify(result);
 }
-
