@@ -4,7 +4,7 @@ import readline from "node:readline/promises";
 import { stdin, stdout } from "node:process";
 import { ConversationState } from "./conversation.js";
 
-import { runAgent,testConcurrency } from "./agent.js";
+import { runAgent } from "./agent.js";
 import { executeTool } from "./tools.js";
 
 // 创建命令行交互接口
@@ -15,7 +15,6 @@ const rl = readline.createInterface({
 
 async function main() {
 
-  await testConcurrency();
 // -------------------------
   const conversation = new ConversationState();
 

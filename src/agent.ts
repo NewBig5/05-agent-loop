@@ -57,42 +57,48 @@ export async function runAgent(
     }
 
     // ⑥ 执行 LLM 请求的工具
-    const toolResults = await Promise.all(
-      assistantMessage.tool_calls.map(async (toolCall) => {
-        if (toolCall.type !== "function") {
-          throw new Error(`Unsupported tool call type: ${toolCall.type}`);
-        }
-      
-        try {
-          const result = await executeTool(
-            toolCall.function.name,
-            toolCall.function.arguments
-          );
-    
-          return {
-            role: "tool" as const,
-            tool_call_id: toolCall.id,
-            content: result
-          };
-    
-        } catch (error) {
-          return {
-            role: "tool" as const,
-            tool_call_id: toolCall.id,
-            content: JSON.stringify({
-              error: {
-                code: error instanceof ToolError
-                  ? error.code
-                  : "EXECUTION_FAILED",
-                message: error instanceof Error
-                  ? error.message
-                  : String(error)
-              }
-            })
-          };
-        }
-      })
-    );
+// ⑥ 并发执行 LLM 请求的工具，最大并发数为 3
+const toolResults = await mapWithConcurrency(
+  assistantMessage.tool_calls,
+  3,
+  async (toolCall) => {
+    try {
+      if (toolCall.type !== "function") {
+        throw new Error(`Unsupported tool call type: ${toolCall.type}`);
+      }
+
+      const result = await executeTool(
+        toolCall.function.name,
+        toolCall.function.arguments
+      );
+
+      return {
+        role: "tool" as const,
+        tool_call_id: toolCall.id,
+        content: result
+      };
+
+    } catch (error) {
+      return {
+        role: "tool" as const,
+        tool_call_id: toolCall.id,
+        content: JSON.stringify({
+          error: {
+            code: error instanceof ToolError
+              ? error.code
+              : "EXECUTION_FAILED",
+            message: error instanceof Error
+              ? error.message
+              : String(error)
+          }
+        })
+      };
+    }
+  }
+);
+
+// 将所有工具结果加入对话历史
+messages.push(...toolResults);
     
     // 将所有工具结果加入对话历史
     messages.push(...toolResults);
