@@ -100,4 +100,74 @@ export async function runAgent(
 
   throw new Error("Agent exceeded maximum iterations");
 }
+async function mapWithConcurrency<T, R>(
+  items: T[],
+  limit: number,
+  mapper: (item: T, index: number) => Promise<R>
+): Promise<R[]> {
+  const results: R[] = new Array(items.length);
 
+  let nextIndex = 0;
+
+  async function worker() {
+    while (true) {
+      const currentIndex = nextIndex++;
+
+      if (currentIndex >= items.length) {
+        return;
+      }
+
+      results[currentIndex] = await mapper(
+        items[currentIndex],
+        currentIndex
+      );
+    }
+  }
+
+  const workerCount = Math.min(limit, items.length);
+
+  await Promise.all(
+    Array.from(
+      { length: workerCount },
+      () => worker()
+    )
+  );
+
+  return results;
+}
+
+export async function testConcurrency() {
+  let active = 0;
+  let maxActive = 0;
+
+  const tasks = Array.from(
+    { length: 10 },
+    (_, i) => i + 1
+  );
+
+  const results = await mapWithConcurrency(
+    tasks,
+    3,
+    async (task) => {
+      active++;
+
+      maxActive = Math.max(maxActive, active);
+
+      console.log(`Start task ${task}, active=${active}`);
+
+      // 模拟网络请求耗时
+      await new Promise(resolve =>
+        setTimeout(resolve, 1000)
+      );
+
+      console.log(`Finish task ${task}`);
+
+      active--;
+
+      return `Result ${task}`;
+    }
+  );
+
+  console.log("Results:", results);
+  console.log("Max concurrency:", maxActive);
+}
