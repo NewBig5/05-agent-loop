@@ -58,44 +58,36 @@ export async function runAgent(
     }
 
     // ⑥ 执行 LLM 请求的工具
-    for (const toolCall of assistantMessage.tool_calls) {
-
-      if (toolCall.type !== "function") {
-        continue;
-      }
-
-      const { name, arguments: args } = toolCall.function;
-
-      console.log(`[Agent] Calling tool: ${name}`);
-      console.log(`[Agent] Arguments: ${args}`);
-
-      try {
-        const result = await executeTool(name, args);
-
-        // ⑦ 将工具执行结果交还给 LLM
-        messages.push({
-          role: "tool",
-          tool_call_id: toolCall.id,
-          content: result
-        });
-
-      } catch (error) {
-
-        const errorMessage =
-          error instanceof Error ? error.message : String(error);
-
-        console.error(`[Agent] Tool error: ${errorMessage}`);
-
-        // 工具失败也要把错误信息交还给 LLM
-        messages.push({
-          role: "tool",
-          tool_call_id: toolCall.id,
-          content: JSON.stringify({
-            error: errorMessage
-          })
-        });
-      }
-    }
+    const toolResults = await Promise.all(
+      assistantMessage.tool_calls.map(async (toolCall) => {
+        try {
+          const result = await executeTool(
+            toolCall.function.name,
+            toolCall.function.arguments
+          );
+    
+          return {
+            role: "tool" as const,
+            tool_call_id: toolCall.id,
+            content: result
+          };
+    
+        } catch (error) {
+          return {
+            role: "tool" as const,
+            tool_call_id: toolCall.id,
+            content: JSON.stringify({
+              error: error instanceof Error
+                ? error.message
+                : String(error)
+            })
+          };
+        }
+      })
+    );
+    
+    // 将所有工具结果加入对话历史
+    messages.push(...toolResults);
   }
 
   throw new Error("Agent exceeded maximum iterations");
